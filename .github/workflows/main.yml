@@ -6,47 +6,87 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
-      - name: Checkout
+      # 1. Download repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      # 2. Install Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 3. Setup Android SDK (fixed)
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
-      - name: Install NDK and CMake
+      # 4. Install Android components
+      - name: Install SDK NDK and CMake
         run: |
           yes | sdkmanager --licenses
-          sdkmanager \
+
+          sdkmanager --install \
+            "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;26.2.11394342" \
             "cmake;3.22.1"
 
-      - name: Extract Source
+      # 5. Extract source
+      - name: Extract ASTRA Source
         run: |
           unzip -q ASTRA_CITY-source.zip -d source
+
           test -f source/SAMP-Mobile-GTA-2.11/gradlew
 
-      - name: Build APK
+          echo "Source extracted successfully"
+
+      # 6. Configure Gradle
+      - name: Prepare Gradle
         working-directory: source/SAMP-Mobile-GTA-2.11
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          java -version
+          ./gradlew --version
 
-      - name: Upload APK
+      # 7. Build APK
+      - name: Compile ASTRA CITY
+        working-directory: source/SAMP-Mobile-GTA-2.11
+        run: |
+          ./gradlew :app:assembleDebug \
+            --no-daemon \
+            --stacktrace \
+            --max-workers=2
+
+      # 8. Verify APK
+      - name: Verify APK
+        run: |
+          APK="source/SAMP-Mobile-GTA-2.11/app/build/outputs/apk/debug/ASTRA_CITY-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "APK NOT FOUND"
+            find source -name "*.apk"
+            exit 1
+          fi
+
+          ls -lh "$APK"
+
+      # 9. Upload final APK
+      - name: Upload ASTRA CITY APK
         uses: actions/upload-artifact@v4
         with:
-          name: ASTRA-CITY-APK
+          name: ASTRA-CITY-ANDROID-APK
           path: source/SAMP-Mobile-GTA-2.11/app/build/outputs/apk/debug/ASTRA_CITY-debug.apk
           if-no-files-found: error
           retention-days: 7
